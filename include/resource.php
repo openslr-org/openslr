@@ -81,35 +81,40 @@ class Resource
 
     private function parse_info_line($line)
     {
-        // This doesn't make sure that $line is suitable to be parsed in this way.
-        // If it has multiple spaces between fields we'll get the wrong answer.
-        // We'll write a separate script to statically check the correctness of the
-        // info.txt files
+        // Split once so spaces in the field value are preserved.
+        $line = trim($line);
+        $strings = explode(' ', $line, 2);
+        $key = $strings[0];
+        $value = isset($strings[1]) ? ltrim($strings[1]) : '';
 
-        $strings = explode(' ', $line);
-
-        if ($strings[0] === 'summary:') {
-            $this->summary = implode(' ', array_slice($strings, 1));
-        } elseif ($strings[0] === 'name:') {
-            $this->name = implode(' ', array_slice($strings, 1));
-        } elseif ($strings[0] === 'category:') {
-            $this->category = ucfirst(implode(' ', array_slice($strings, 1)));
-        } elseif ($strings[0] === 'license:') {
-            $this->license = implode(' ', array_slice($strings, 1));
-        } elseif ($strings[0] === 'file:') {
-            if (count($strings) == 2) {  // just the filename.
-                array_push($this->files, array($strings[1]));
-            } elseif (count($strings) > 2) {  // filename with explanation.
-                array_push($this->files, array($strings[1], implode(' ', array_slice($strings, 2))));
-            }
-        } elseif ($strings[0] == 'alternate_url:') {
-            if (count($strings) == 2) {  // just the alternate url name.
-                array_push($this->alternate_urls, array($strings[1]));
-            } elseif (count($strings) > 2) {  // alternate url name with explanation.
-                array_push($this->alternate_urls, array($strings[1], implode(' ', array_slice($strings, 2))));
+        if ($key === 'summary:') {
+            $this->summary = $value;
+        } elseif ($key === 'name:') {
+            $this->name = $value;
+        } elseif ($key === 'category:') {
+            $this->category = ucfirst($value);
+        } elseif ($key === 'license:') {
+            $this->license = $value;
+        } elseif ($key === 'file:' || $key === 'alternate_url:') {
+            $parts = explode(' ', $value, 2);
+            if ($parts[0] !== '') {
+                $entry = array($parts[0]);
+                if (isset($parts[1]) && trim($parts[1]) !== '') {
+                    $entry[] = ltrim($parts[1]);
+                }
+                if ($key === 'file:') {
+                    $this->files[] = $entry;
+                } else {
+                    $this->alternate_urls[] = $entry;
+                }
             }
         }
     }
+}
+
+function h($value)
+{
+    return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
 function get_resource_id_list($root)
@@ -133,4 +138,3 @@ function get_resource_id_list($root)
     return $id_list;
 }
 
-?>

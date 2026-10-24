@@ -1,5 +1,5 @@
 <?php
-require_once $_SERVER['DOCUMENT_ROOT'] . '/include/resource.php';
+require_once __DIR__ . '/include/resource.php';
 ?>
 
 <!DOCTYPE html>
@@ -48,7 +48,7 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/include/resource.php';
                     </tr>
 
                     <?php
-                    $root = dirname(__FILE__) . "/resources/";
+                    $root = __DIR__ . "/resources/";
                     $id_list = get_resource_id_list($root);
                     // $dir = new DirectoryIterator($root);
                     foreach ($id_list as $filename) {
@@ -56,10 +56,10 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/include/resource.php';
                         $resource = new Resource($resource_dir);
                         if ($resource->ok()) {
                             print "<tr>";
-                            $escaped_id = htmlspecialchars($resource->id, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                            $escaped_name = htmlspecialchars($resource->name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                            $escaped_category = htmlspecialchars($resource->category, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                            $escaped_summary = htmlspecialchars($resource->summary, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                            $escaped_id = h($resource->id);
+                            $escaped_name = h($resource->name);
+                            $escaped_category = h($resource->category);
+                            $escaped_summary = h($resource->summary);
                             print "<td> <a href=\"/$escaped_id/\"> SLR$escaped_id </a> </td> ";
                             print "<td> $escaped_name </td> <td> $escaped_category </td> <td> $escaped_summary </td>\n";
                             print "</tr>";
