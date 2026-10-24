@@ -39,10 +39,10 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/include/resource.php';
 
           <div class="container" >
 <?php
-$id = $_GET['id'];
+$id = $_GET['id'] ?? '';
 $ok = true;
-if ($id === false || preg_match('/^[0-9]+$/', $id) != 1) {
-    print "<h2> Badly formatted resource: $id </h2>\n";
+if (!is_string($id) || preg_match('/^[0-9]+$/', $id) !== 1) {
+    print "<h2> Badly formatted resource </h2>\n";
     $ok = false;
 }
 if ($ok) {
@@ -55,34 +55,40 @@ if ($ok) {
     }
 }
 if ($ok) {
-    print "<h2 class=\"slrStyle\"> $resource->name </h2>\n";
-    print "<p class=\"resource\"> <b>Identifier:</b> SLR$resource->id </p>\n";
-    print "<p class=\"resource\"> <b>Summary:</b> $resource->summary </p>\n";
-    print "<p class=\"resource\"> <b>Category:</b> $resource->category </p>\n";
-    print "<p class=\"resource\"> <b>License:</b> $resource->license </p>\n";
+    print "<h2 class=\"slrStyle\"> " . htmlspecialchars($resource->name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . " </h2>\n";
+    print "<p class=\"resource\"> <b>Identifier:</b> SLR" . htmlspecialchars($resource->id, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . " </p>\n";
+    print "<p class=\"resource\"> <b>Summary:</b> " . htmlspecialchars($resource->summary, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . " </p>\n";
+    print "<p class=\"resource\"> <b>Category:</b> " . htmlspecialchars($resource->category, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . " </p>\n";
+    print "<p class=\"resource\"> <b>License:</b> " . htmlspecialchars($resource->license, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . " </p>\n";
     if (count($resource->files) >= 1) {
         print "<p class=\"resource\"> <b>Downloads (use a mirror closer to you):</b> <br>\n";
         foreach ($resource->files as $f_array) {
             $file = $f_array[0];
+            if (!is_string($file) || $file === '' || $file === '.' || $file === '..' || strpbrk($file, "/\\") !== false || preg_match('/[\\x00-\\x1F\\x7F]/', $file) === 1) {
+                continue;
+            }
             $size = $resource->get_file_size($file);
             $comment = (count($f_array) > 1 ? $f_array[1] : '');
+            $escaped_file = htmlspecialchars($file, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $escaped_size = htmlspecialchars($size, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $escaped_comment = htmlspecialchars($comment, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $hostname = gethostname();
             if ($hostname == "magicdatatech") {
-                $file_url="https://openslr.magicdatatech.com/resources/$id/$file";
+                $file_url="https://openslr.magicdatatech.com/resources/$id/" . rawurlencode($file);
             } elseif ($hostname == "resources.elda.org") {
-                $file_url="https://openslr.elda.org/resources/$id/$file";
+                $file_url="https://openslr.elda.org/resources/$id/" . rawurlencode($file);
             } elseif ($hostname == "openslr.trmal.net") {
-                $file_url="https://openslr.trmal.net/resources/$id/$file";
+                $file_url="https://openslr.trmal.net/resources/$id/" . rawurlencode($file);
             } else {
-                $file_url="https://openslr.trmal.net/resources/$id/$file";
+                $file_url="https://openslr.trmal.net/resources/$id/" . rawurlencode($file);
             }
-            print "<a href=\"$file_url\"> $file </a> [$size] &nbsp; ($comment) &nbsp;  Mirrors: \n";
-            $file_url="https://openslr.trmal.net/resources/$id/$file";
-            print "<a href=\"$file_url\"> [EU] </a> &nbsp;\n";
-            $file_url="https://openslr.elda.org/resources/$id/$file";
-            print "<a href=\"$file_url\"> [EU] </a> &nbsp;\n";
-            $file_url="https://openslr.magicdatatech.com/resources/$id/$file";
-            print "<a href=\"$file_url\"> [CN] </a> &nbsp;\n";
+            print "<a href=\"" . htmlspecialchars($file_url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\"> $escaped_file </a> [$escaped_size] &nbsp; ($escaped_comment) &nbsp;  Mirrors: \n";
+            $file_url="https://openslr.trmal.net/resources/$id/" . rawurlencode($file);
+            print "<a href=\"" . htmlspecialchars($file_url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\"> [EU] </a> &nbsp;\n";
+            $file_url="https://openslr.elda.org/resources/$id/" . rawurlencode($file);
+            print "<a href=\"" . htmlspecialchars($file_url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\"> [EU] </a> &nbsp;\n";
+            $file_url="https://openslr.magicdatatech.com/resources/$id/" . rawurlencode($file);
+            print "<a href=\"" . htmlspecialchars($file_url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\"> [CN] </a> &nbsp;\n";
             print "<br>";
         }
         print '<br></p>';
@@ -99,13 +105,25 @@ if ($ok) {
         $u_array = $resource->alternate_urls[0]; // array of size 0 or 1.
         $url = $u_array[0];
         $comment = (count($u_array) > 1 ? $u_array[1] : '');
-        print "<p class=\"resource\"> <b>External URL:</b> <a href=\"$url\"> $url </a> &nbsp; $comment </p> \n";
+        $escaped_url = htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $escaped_comment = htmlspecialchars($comment, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        if (preg_match('/\\Ahttps?:\\/\\//i', $url) === 1) {
+            print "<p class=\"resource\"> <b>External URL:</b> <a href=\"$escaped_url\"> $escaped_url </a> &nbsp; $escaped_comment </p> \n";
+        } else {
+            print "<p class=\"resource\"> <b>External URL:</b> $escaped_url &nbsp; $escaped_comment </p> \n";
+        }
     } elseif (count($resource->alternate_urls) > 1) {
         print "<p class=\"resource\"> <b>External URLs:</b> <br/>";
         foreach ($resource->alternate_urls as $u_array) {
             $url = $u_array[0];
             $comment = (count($u_array) > 1 ? $u_array[1] : '');
-            print "<a href=\"$url\"> $url </a> &nbsp; ($comment) <br/> \n";
+            $escaped_url = htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $escaped_comment = htmlspecialchars($comment, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            if (preg_match('/\\Ahttps?:\\/\\//i', $url) === 1) {
+                print "<a href=\"$escaped_url\"> $escaped_url </a> &nbsp; ($escaped_comment) <br/> \n";
+            } else {
+                print "$escaped_url &nbsp; ($escaped_comment) <br/> \n";
+            }
         }
         print "</p>";
     }
@@ -116,7 +134,6 @@ if ($ok) {
           </div>
 
         </div>
-        <script type="text/javascript" src="https://ajax.googleapis.com/ajax/libs/jquery/1.4.2/jquery.min.js"></script>
         <div style="clear: both"></div>
 
         <div id="footer">

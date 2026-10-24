@@ -40,16 +40,18 @@ class Resource
      public function ok () { return ($this->dir !== ''); }
 
      public function get_file_size($file) {
-        // this function returns the fize of the file $file, as a human-readable string.
-        // We don't use PHP's filesize function because it gives the wrong answer if
-        // the size doesn't fit in 32 bits.
-        // $file should be a member of the @files data-member, but we don't check this.
-        $full_filename = $this->dir . "/" . $file;
-        $size = trim(`stat -L -c '%s' $full_filename`);
-        if ($size === false || preg_match('/^[0-9]+$/', $size) != 1) {
-          error_log("Error getting size of file $full_filename, size is '$size'");
-          return "error getting size";
+        // This function returns the size of the file $file as a human-readable string.
+        if (!is_string($file) || $file === '' || $file === '.' || $file === '..' || strpbrk($file, "/\\") !== false || preg_match('/[\\x00-\\x1F\\x7F]/', $file) === 1) {
+           error_log("Invalid filename for size lookup");
+           return "error getting size";
         }
+        $full_filename = $this->dir . "/" . $file;
+        $size = @filesize($full_filename);
+        if ($size === false) {
+           error_log("Error getting size of file $full_filename");
+           return "error getting size";
+        }
+        $size = (string)$size;
         $len = strlen($size);
         if ($len > 10) {
            return substr($size, 0, $len - 9) . "G";
