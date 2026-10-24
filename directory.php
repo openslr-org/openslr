@@ -1,15 +1,23 @@
 <?php
 require_once $_SERVER['DOCUMENT_ROOT'] . '/include/resource.php';
+$resource = null;
+$id = $_GET['id'] ?? '';
+$ok = is_string($id) && preg_match('/^[0-9]+$/', $id) === 1;
+if ($ok) {
+    $resource_dir = dirname(__FILE__) . "/resources/" . $id;
+    $resource = new Resource($resource_dir);
+    $ok = $resource->ok();
+}
 ?>
 
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta name="description" content="Open Speech and Language Resources."/>
     <meta charset="UTF-8">
     <link rel="icon" type="image/png" href="/openslr_ico.png"/>
     <link rel="stylesheet" type="text/css" href="/style.css"/>
-    <title>openslr.org</title>
+    <title><?php echo $ok && $resource instanceof Resource ? htmlspecialchars($resource->name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : 'openslr.org'; ?></title>
 
 </head>
 <body>
@@ -17,7 +25,7 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/include/resource.php';
     <div id="centeredContainer">
         <div id="headerBar">
             <div id="headerLeft">
-                <image id="logoImage" src="/openslr.png">
+                <img id="logoImage" src="/openslr.png" alt="OpenSLR">
             </div>
             <div id="headerRight"><h2 class="slrStyle">Open Speech and Language Resources</h2></div>
         </div>
@@ -31,7 +39,7 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/include/resource.php';
             <div class="contact_info">
                 <?php
                 // <div class ="contactTitle">Contact</div>
-                // <a href=mailto:jtrmal@gmail.com> jtrmal@gmail.com </a>  <br/>
+                // <a href="mailto:jtrmal@gmail.com"> jtrmal@gmail.com </a>  <br/>
                 // (Jan "Yenda" Trmal) <br/>
                 ?>
 
@@ -39,24 +47,13 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/include/resource.php';
         </div>
         <div id="mainContent">
 
-            <div class="container">
                 <?php
-                $id = $_GET['id'] ?? '';
-                $ok = true;
                 if (!is_string($id) || preg_match('/^[0-9]+$/', $id) !== 1) {
                     print "<h2> Badly formatted resource </h2>\n";
-                    $ok = false;
+                } elseif (!$ok) {
+                    print "<h2> Resource not found: $id </h2>\n";
                 }
-                if ($ok) {
-                    $resource_dir = dirname(__FILE__) . "/resources/" . $id;
-                    // e.g. $root = /var/www/openslr/resources/1
-                    $resource = new Resource($resource_dir);
-                    if (!$resource->ok()) {
-                        print "<h2> Resource not found: $id </h2>\n";
-                        $ok = false;
-                    }
-                }
-                if ($ok) {
+                if ($ok && $resource instanceof Resource) {
                     print "<h2 class=\"slrStyle\"> " . htmlspecialchars($resource->name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . " </h2>\n";
                     print "<p class=\"resource\"> <b>Identifier:</b> SLR" . htmlspecialchars($resource->id, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . " </p>\n";
                     print "<p class=\"resource\"> <b>Summary:</b> " . htmlspecialchars($resource->summary, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . " </p>\n";
@@ -131,10 +128,6 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/include/resource.php';
                     }
                 } ?>
 
-                <div style="height:300px"></div>
-
-            </div>
-
         </div>
         <div style="clear: both"></div>
 
@@ -148,6 +141,7 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/include/resource.php';
             </p>
         </div>
     </div>
+</div>
 </body>
 </html>
 

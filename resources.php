@@ -3,13 +3,13 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/include/resource.php';
 ?>
 
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta name="description" content="Open Speech and Language Resources."/>
     <meta charset="UTF-8">
     <link rel="icon" type="image/png" href="/openslr_ico.png"/>
     <link rel="stylesheet" type="text/css" href="style.css"/>
-    <title>openslr.org</title>
+    <title>Resources — openslr.org</title>
 
 </head>
 <body>
@@ -17,7 +17,7 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/include/resource.php';
     <div id="centeredContainer">
         <div id="headerBar">
             <div id="headerLeft">
-                <image id="logoImage" src="/openslr.png">
+                <img id="logoImage" src="/openslr.png" alt="OpenSLR">
             </div>
             <div id="headerRight"><h2 class="slrStyle">Open Speech and Language Resources</h2></div>
         </div>
@@ -31,14 +31,12 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/include/resource.php';
         <div id="rightCol">
             <div class="contact_info">
                 <div class="contactTitle">Contact</div>
-                <a href=mailto:jtrmal@gmail.com> jtrmal@gmail.com </a> <br/>
+                <a href="mailto:jtrmal@gmail.com"> jtrmal@gmail.com </a> <br/>
                 (Jan "Yenda" Trmal) <br/>
             </div>
         </div>
         <div id="mainContent">
 
-            <div class="container">
-                <p>
                 <h3 class="slrStyle"> Resources </h3>
 
                 <table id="resourceTable">
@@ -71,10 +69,6 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/include/resource.php';
                 </table>
 
 
-                <div style="height:300px"></div>
-
-            </div>
-
         </div>
         <div style="clear: both"></div>
 
@@ -88,6 +82,7 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/include/resource.php';
             </p>
         </div>
     </div>
+</div>
 </body>
 </html>
 
