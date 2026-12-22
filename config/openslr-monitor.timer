@@ -1,0 +1,10 @@
+# Installed as /etc/systemd/system/openslr-monitor.timer (symlink).
+[Unit]
+Description=Record OpenSLR server health every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
