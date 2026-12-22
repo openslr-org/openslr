@@ -1,5 +1,6 @@
 #!/bin/bash
-# Update the OpenSLR checkout on clumsy and (re)install its Apache vhosts.
+# Update the OpenSLR checkout on clumsy and (re)install its Apache vhosts,
+# download limits (mod_qos), php-fpm pool overrides and sysctl settings.
 # Run as root on clumsy, e.g. from a workstation:
 #
 #     scp scripts/deploy-clumsy.sh clumsy:/tmp/ && ssh -t clumsy 'sudo bash /tmp/deploy-clumsy.sh'
@@ -24,6 +25,15 @@ declare -A SITES=(
     [002-openslr.org.conf]=clumsy-openslr.org.conf
 )
 
+PHP_VER=8.4
+# Other system config files, linked to these files in config/.
+declare -A LINKS=(
+    [$APACHE/conf-available/openslr-limits.conf]=clumsy-limits.conf
+    [/etc/php/$PHP_VER/fpm/pool.d/zz-openslr.conf]=clumsy-php-fpm.conf
+    [/etc/sysctl.d/90-openslr.conf]=clumsy-sysctl.conf
+)
+SYSCTL_KEYS=(vm.swappiness vm.vfs_cache_pressure)
+
 log() { echo "== $*"; }
 
 rollback() {
@@ -34,6 +44,15 @@ rollback() {
     done
     cp -a "$BACKUP_DIR/security.conf" "$APACHE/conf-available/security.conf"
     [ "$HEADERS_WAS_ENABLED" = yes ] || a2dismod -q headers >/dev/null
+    [ "$LIMITS_WAS_ENABLED" = yes ] || a2disconf -q openslr-limits >/dev/null 2>&1
+    [ "$QOS_WAS_ENABLED" = yes ] || a2dismod -q qos >/dev/null 2>&1
+    for target in "${!LINKS[@]}"; do
+        rm -f "$target"
+        saved="$BACKUP_DIR/links/$(basename "$target")"
+        [ -e "$saved" ] || [ -L "$saved" ] && cp -a "$saved" "$target"
+    done
+    while IFS= read -r setting; do sysctl -q -w "$setting"; done < "$BACKUP_DIR/sysctl"
+    systemctl reload "php$PHP_VER-fpm"
     git -C "$SITE_ROOT" reset -q --hard "$OLD_HEAD"
     [ -e "$BACKUP_DIR/trmal-mirror.conf.untracked" ] \
         && cp -a "$BACKUP_DIR/trmal-mirror.conf.untracked" "$SITE_ROOT/config/trmal-mirror.conf"
@@ -59,9 +78,26 @@ done
 cp -a "$APACHE/conf-available/security.conf" "$BACKUP_DIR/security.conf"
 HEADERS_WAS_ENABLED=no
 [ -e "$APACHE/mods-enabled/headers.load" ] && HEADERS_WAS_ENABLED=yes
+QOS_WAS_ENABLED=no
+[ -e "$APACHE/mods-enabled/qos.load" ] && QOS_WAS_ENABLED=yes
+LIMITS_WAS_ENABLED=no
+[ -e "$APACHE/conf-enabled/openslr-limits.conf" ] && LIMITS_WAS_ENABLED=yes
+mkdir -p "$BACKUP_DIR/links"
+for target in "${!LINKS[@]}"; do
+    [ -e "$target" ] || [ -L "$target" ] && cp -a "$target" "$BACKUP_DIR/links/"
+done
+for key in "${SYSCTL_KEYS[@]}"; do echo "$key=$(sysctl -n "$key")"; done > "$BACKUP_DIR/sysctl"
 
 cd "$SITE_ROOT" || exit 1
 OLD_HEAD=$(git rev-parse HEAD)
+
+# Installed before anything changes: its postinst reloads Apache with the
+# current, working configuration.
+if ! dpkg -s libapache2-mod-qos >/dev/null 2>&1; then
+    log "install libapache2-mod-qos"
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -q libapache2-mod-qos >/dev/null \
+        || fail "installing libapache2-mod-qos failed"
+fi
 
 log "update checkout to $REF"
 # trmal-mirror.conf used to exist only as an untracked file on this server;
@@ -87,9 +123,21 @@ a2enmod -q headers >/dev/null || fail "a2enmod headers failed"
 sed -i -E 's/^ServerTokens .*/ServerTokens Prod/; s/^ServerSignature .*/ServerSignature Off/' \
     "$APACHE/conf-available/security.conf"
 
+log "install download limits, php-fpm pool and sysctl settings"
+for target in "${!LINKS[@]}"; do
+    src="$SITE_ROOT/config/${LINKS[$target]}"
+    [ -f "$src" ] || fail "missing $src"
+    ln -sfn "$src" "$target"
+done
+a2enmod -q qos >/dev/null || fail "a2enmod qos failed"
+a2enconf -q openslr-limits >/dev/null || fail "a2enconf openslr-limits failed"
+"php-fpm$PHP_VER" -t >/dev/null 2>&1 || fail "php-fpm config test failed"
+sysctl -q -p /etc/sysctl.d/90-openslr.conf || fail "sysctl failed"
+
 log "configtest"
 apache2ctl configtest || fail "configtest failed"
 systemctl reload apache2 || fail "reload failed"
+systemctl reload "php$PHP_VER-fpm" || fail "php-fpm reload failed"
 sleep 2
 
 log "smoke test"
@@ -116,6 +164,7 @@ check https://openslr.trmal.net/resources/1/ 200
 check https://openslr.trmal.net/config/trmal-mirror.conf 403
 curl -skI -m 20 --resolve openslr.org:443:127.0.0.1 https://openslr.org/ \
     | grep -qi '^Strict-Transport-Security' || { echo "  FAIL HSTS header missing"; ok=no; }
+apache2ctl -M 2>/dev/null | grep -q qos_module || { echo "  FAIL mod_qos not loaded"; ok=no; }
 [ "$ok" = yes ] || fail "smoke test failed"
 
 log "done (backup in $BACKUP_DIR)"
