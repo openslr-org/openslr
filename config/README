@@ -7,3 +7,10 @@ contents.
 here the actual resources we export are kept.)
 
 I'm also adding openslr.key
+
+The vhost configs share common hardening (no script execution in resources/,
+denied config/, include/, notes/, scripts/ and dot-directories, security headers)
+via config/openslr-hardening.conf. Each vhost sets
+  Define OPENSLR_DOCROOT <document root>
+before including it, so the git checkout (including config/) must exist at that
+path on every server. Run "apachectl configtest" before reloading Apache.
