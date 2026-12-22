@@ -1,4 +1,5 @@
 <?php
+
 class Resource
 {
     public $dir = ''; // directory where data lives (should be absolute pathname)
@@ -8,116 +9,185 @@ class Resource
     public $category = '';
     public $license = '';
     public $files = array(); // each element of file-list is an array containing
-                                  // the filename, then possibly an explanatory string.
+    // the filename, then possibly an explanatory string.
     public $alternate_urls = array(); // each element of alternate_urls is an array
-                                  // containing the alternate URL, then possibly an
-                                  // explanatory string.
+    // containing the alternate URL, then possibly an
+    // explanatory string.
 
     // Resource describes
-    public function __construct($dir) {
-       $this->dir = $dir;
-       $this->id = basename($dir);
-       if ( !(intval($this->id) > 0) ) {
-         if ($this->id !== "." && $this->id !== "..") {
-           error_log("Base of directory name $dir is not numeric");
-         }
-         $this->dir = '';
-         return;
-       }
-       if ( !($handle = fopen($dir . "/info.txt", "r")) ) {
-         error_log("No such file $dir/info.txt");
-         $this->dir = '';
-         return;
-       }
-       while (($line = fgets($handle)) !== false) {
-         $this->parse_info_line($line);
-       }
-     }
-     public function get_about_html() {
-       $about_html = file_get_contents($this->dir . "/about.html");
-       return $about_html; // may be false if not found; calling script will deal with it.
-     }
-     public function ok () { return ($this->dir !== ''); }
-
-     public function get_file_size($file) {
-        // this function returns the fize of the file $file, as a human-readable string.
-        // We don't use PHP's filesize function because it gives the wrong answer if
-        // the size doesn't fit in 32 bits.
-        // $file should be a member of the @files data-member, but we don't check this.
-        $full_filename = $this->dir . "/" . $file;
-        $size = trim(`stat -L -c '%s' $full_filename`);
-        if ($size === false || preg_match('/^[0-9]+$/', $size) != 1) {
-          error_log("Error getting size of file $full_filename, size is '$size'");
-          return "error getting size";
+    public function __construct($dir)
+    {
+        $this->dir = $dir;
+        $this->id = basename($dir);
+        if (!is_valid_resource_id($this->id)) {
+            if ($this->id !== "." && $this->id !== "..") {
+                error_log("Base of directory name $dir is not a valid resource ID");
+            }
+            $this->dir = '';
+            return;
         }
-        $len = strlen($size);
-        if ($len > 10) {
-           return substr($size, 0, $len - 9) . "G";
-        } elseif ($len == 10) {
-           return $size[0] . "." . $size[1] . "G";
-        } elseif ($len > 7) {
-           return substr($size, 0, $len - 6) . "M";
-        } elseif ($len == 7) {
-           return $size[0] . "." . $size[1] . "M";
-        } elseif ($len > 4) {
-           return substr($size, 0, $len - 3) . "K";
-        } elseif ($len == 4) {
-           return $size[0] . "." . $size[1] . "K";
-        } else {
-           return $size . " bytes";
+        $info_file = $dir . "/info.txt";
+        if (!is_file($info_file) || !is_readable($info_file)) {
+            error_log("No readable file $dir/info.txt");
+            $this->dir = '';
+            return;
         }
-     }
-
-     private function parse_info_line($line) {
-       // This doesn't make sure that $line is suitable to be parsed in this way.
-       // If it has multiple spaces between fields we'll get the wrong answer.
-       // We'll write a separate script to statically check the correctness of the 
-       // info.txt files 
-
-       $strings = explode(' ', $line);
-
-       if ($strings[0] === 'summary:') {
-         $this->summary = implode(' ', array_slice($strings, 1));
-       } elseif ($strings[0] === 'name:') {
-         $this->name = implode(' ', array_slice($strings, 1));
-       } elseif ($strings[0] === 'category:') {
-         $this->category = ucfirst(implode(' ', array_slice($strings, 1)));
-       } elseif ($strings[0] === 'license:') {
-         $this->license = implode(' ', array_slice($strings, 1));
-       } elseif ($strings[0] === 'file:') {
-         if (count($strings) == 2) {  // just the filename.
-           array_push($this->files, array($strings[1]));
-         } elseif (count($strings) > 2) {  // filename with explanation.
-           array_push($this->files, array($strings[1], implode(' ', array_slice($strings, 2))));
-         }
-       } elseif ($strings[0] == 'alternate_url:') {
-         if (count($strings) == 2) {  // just the alternate url name.
-           array_push($this->alternate_urls, array($strings[1]));
-         } elseif (count($strings) > 2) {  // alternate url name with explanation.
-           array_push($this->alternate_urls, array($strings[1], implode(' ', array_slice($strings, 2))));
-         }
-       }
-     }
-}
-
-function get_resource_id_list($root) {
-  // This function, given a root directory (e.g. /var/www/openslr/resources/,
-  // returns a list of resource-ids, e.g. ('1', '2', '3', ... ), derived
-  // from iterating over the directory, finding numeric subdirectories, 
-  // and sorting them.
-  $dir = new DirectoryIterator($root);
-  $id_list = array();
-  foreach ($dir as $fileinfo) {
-    $filename = $fileinfo->getFilename();
-    if ($filename === strval(intval($filename))) { // filename is an integer
-      array_push($id_list, intval($filename)); // push onto array as integer.
+        $lines = file($info_file, FILE_IGNORE_NEW_LINES);
+        if ($lines === false) {
+            error_log("Failed to read file $dir/info.txt");
+            $this->dir = '';
+            return;
+        }
+        foreach ($lines as $line) {
+            $this->parse_info_line($line);
+        }
     }
-  }
-  sort($id_list, SORT_NUMERIC); // sort $id_list by numeric value.
-  for ($n = 0; $n < count($id_list); $n++) { // convert back into strings.
-    $id_list[$n] = strval($id_list[$n]);
-  }
-  return $id_list;
+
+    public function get_about_html()
+    {
+        $about_file = $this->dir . "/about.html";
+        if (!is_file($about_file) || !is_readable($about_file)) {
+            return false;
+        }
+        return file_get_contents($about_file);
+    }
+
+    public function ok()
+    {
+        return ($this->dir !== '');
+    }
+
+    public function get_file_size($file)
+    {
+        // This function returns the size of the file $file as a human-readable string.
+        if (!is_safe_basename($file)) {
+            error_log("Invalid filename for size lookup");
+            return "error getting size";
+        }
+        $full_filename = $this->dir . "/" . $file;
+        $size = @filesize($full_filename);
+        if ($size === false) {
+            error_log("Error getting size of file $full_filename");
+            return "error getting size";
+        }
+        if ($size < 1024) {
+            return $size . " bytes";
+        }
+        $units = array("KiB", "MiB", "GiB", "TiB", "PiB");
+        $unit_index = -1;
+        do {
+            $size /= 1024;
+            $unit_index++;
+        } while ($size >= 1024 && $unit_index < count($units) - 1);
+        $formatted_size = rtrim(rtrim(number_format($size, 1, '.', ''), '0'), '.');
+        return $formatted_size . " " . $units[$unit_index];
+    }
+
+    private function parse_info_line($line)
+    {
+        // Split once on whitespace so spaces in the field value are preserved
+        // and tab separators (e.g. SLR137 info.txt) are handled cleanly.
+        $line = trim($line);
+        if ($line === '') {
+            return;
+        }
+        $strings = preg_split('/\s+/', $line, 2);
+        if ($strings === false) {
+            return;
+        }
+        $key = $strings[0];
+        $value = isset($strings[1]) ? ltrim($strings[1]) : '';
+
+        if ($key === 'summary:') {
+            $this->summary = $value;
+        } elseif ($key === 'name:') {
+            $this->name = $value;
+        } elseif ($key === 'category:') {
+            $this->category = ucfirst($value);
+        } elseif ($key === 'license:') {
+            $this->license = $value;
+        } elseif ($key === 'file:' || $key === 'alternate_url:') {
+            $parts = preg_split('/\s+/', $value, 2);
+            if ($parts !== false && $parts[0] !== '') {
+                $entry = array($parts[0]);
+                if (isset($parts[1]) && trim($parts[1]) !== '') {
+                    $entry[] = ltrim($parts[1]);
+                }
+                if ($key === 'file:') {
+                    $this->files[] = $entry;
+                } else {
+                    $this->alternate_urls[] = $entry;
+                }
+            }
+        }
+    }
 }
 
-?>
+function h($value)
+{
+    return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function is_valid_resource_id($id)
+{
+    return is_string($id) && preg_match('/^[1-9][0-9]{0,9}$/', $id) === 1;
+}
+
+function is_safe_basename($file)
+{
+    return is_string($file) && $file !== '' && $file !== '.' && $file !== '..'
+        && strpbrk($file, "/\\") === false
+        && preg_match('/[\\x00-\\x1F\\x7F]/', $file) !== 1;
+}
+
+function get_resource_mirror_urls($id, $file)
+{
+    $mirrors = array(
+        'trmal' => 'https://openslr.trmal.net',
+        'elda' => 'https://openslr.elda.org',
+        'magicdata' => 'https://openslr.magicdatatech.com'
+    );
+    $host_mirrors = array(
+        'openslr.trmal.net' => 'trmal',
+        'resources.elda.org' => 'elda',
+        'magicdatatech' => 'magicdata'
+    );
+    $hostname = gethostname();
+    $primary_mirror = isset($host_mirrors[$hostname]) ? $host_mirrors[$hostname] : 'trmal';
+    $path = '/resources/' . rawurlencode((string)$id) . '/' . rawurlencode((string)$file);
+    $urls = array('primary' => $mirrors[$primary_mirror] . $path);
+    foreach ($mirrors as $name => $base_url) {
+        $urls[$name] = $base_url . $path;
+    }
+    return $urls;
+}
+
+function get_resource_id_list($root)
+{
+    // This function, given a root directory (e.g. /var/www/openslr/resources/),
+    // returns a list of resource-ids, e.g. ('1', '2', '3', ... ), derived
+    // from iterating over the directory, finding numeric subdirectories,
+    // and sorting them.
+    if (!is_dir($root) || !is_readable($root)) {
+        error_log("Resource root directory is not readable: $root");
+        return array();
+    }
+    try {
+        $dir = new DirectoryIterator($root);
+    } catch (UnexpectedValueException $e) {
+        error_log("Failed to open resource directory $root: " . $e->getMessage());
+        return array();
+    }
+    $id_list = array();
+    foreach ($dir as $fileinfo) {
+        if ($fileinfo->isDot() || !$fileinfo->isDir()) {
+            continue;
+        }
+        $filename = $fileinfo->getFilename();
+        if (is_valid_resource_id($filename)) {
+            $id_list[] = intval($filename);
+        }
+    }
+    sort($id_list, SORT_NUMERIC);
+    return array_map('strval', $id_list);
+}
