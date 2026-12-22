@@ -20,7 +20,8 @@ Which file is used where:
   which redirects to https://openslr.org; Debian, php-fpm):
     trmal-mirror.conf        -> sites-available/001-openslr.trmal.net.conf
     clumsy-openslr.org.conf  -> sites-available/002-openslr.org.conf
-    Deploy with: ssh -t clumsy 'sudo bash -s' < scripts/deploy-clumsy.sh
+    Deploy with: scp scripts/deploy-clumsy.sh clumsy:/tmp/ &&
+                 ssh -t clumsy 'sudo bash /tmp/deploy-clumsy.sh'
   ELRA mirror (openslr.elda.org): elra-mirror.conf (elra-htaccess.conf if only
     .htaccess is available there)
   MagicData mirror (openslr.magicdatatech.com): cn-mirror.conf,

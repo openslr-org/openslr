@@ -2,7 +2,10 @@
 # Update the OpenSLR checkout on clumsy and (re)install its Apache vhosts.
 # Run as root on clumsy, e.g. from a workstation:
 #
-#     ssh -t clumsy 'sudo bash -s' < scripts/deploy-clumsy.sh
+#     scp scripts/deploy-clumsy.sh clumsy:/tmp/ && ssh -t clumsy 'sudo bash /tmp/deploy-clumsy.sh'
+#
+# (Piping the script into "sudo bash -s" does not work: without a terminal
+# sudo cannot ask for the password.)
 #
 # REF selects what to deploy (default origin/master); it must fast-forward the
 # current master. On any failure the Apache config and checkout are rolled back.
