@@ -19,17 +19,22 @@ class Resource
     {
         $this->dir = $dir;
         $this->id = basename($dir);
-        if (!(intval($this->id) > 0)) {
+        if (!is_valid_resource_id($this->id)) {
             if ($this->id !== "." && $this->id !== "..") {
-                error_log("Base of directory name $dir is not numeric");
+                error_log("Base of directory name $dir is not a valid resource ID");
             }
             $this->dir = '';
             return;
         }
         $info_file = $dir . "/info.txt";
+        if (!is_file($info_file) || !is_readable($info_file)) {
+            error_log("No readable file $dir/info.txt");
+            $this->dir = '';
+            return;
+        }
         $lines = file($info_file, FILE_IGNORE_NEW_LINES);
         if ($lines === false) {
-            error_log("No such file $dir/info.txt");
+            error_log("Failed to read file $dir/info.txt");
             $this->dir = '';
             return;
         }
@@ -41,7 +46,7 @@ class Resource
     public function get_about_html()
     {
         $about_file = $this->dir . "/about.html";
-        if (!is_file($about_file)) {
+        if (!is_file($about_file) || !is_readable($about_file)) {
             return false;
         }
         return file_get_contents($about_file);
@@ -80,9 +85,16 @@ class Resource
 
     private function parse_info_line($line)
     {
-        // Split once so spaces in the field value are preserved.
+        // Split once on whitespace so spaces in the field value are preserved
+        // and tab separators (e.g. SLR137 info.txt) are handled cleanly.
         $line = trim($line);
-        $strings = explode(' ', $line, 2);
+        if ($line === '') {
+            return;
+        }
+        $strings = preg_split('/\s+/', $line, 2);
+        if ($strings === false) {
+            return;
+        }
         $key = $strings[0];
         $value = isset($strings[1]) ? ltrim($strings[1]) : '';
 
@@ -95,8 +107,8 @@ class Resource
         } elseif ($key === 'license:') {
             $this->license = $value;
         } elseif ($key === 'file:' || $key === 'alternate_url:') {
-            $parts = explode(' ', $value, 2);
-            if ($parts[0] !== '') {
+            $parts = preg_split('/\s+/', $value, 2);
+            if ($parts !== false && $parts[0] !== '') {
                 $entry = array($parts[0]);
                 if (isset($parts[1]) && trim($parts[1]) !== '') {
                     $entry[] = ltrim($parts[1]);
@@ -118,7 +130,7 @@ function h($value)
 
 function is_valid_resource_id($id)
 {
-    return is_string($id) && preg_match('/^[0-9]+$/', $id) === 1;
+    return is_string($id) && preg_match('/^[1-9][0-9]{0,9}$/', $id) === 1;
 }
 
 function is_safe_basename($file)
@@ -152,21 +164,30 @@ function get_resource_mirror_urls($id, $file)
 
 function get_resource_id_list($root)
 {
-    // This function, given a root directory (e.g. /var/www/openslr/resources/,
+    // This function, given a root directory (e.g. /var/www/openslr/resources/),
     // returns a list of resource-ids, e.g. ('1', '2', '3', ... ), derived
     // from iterating over the directory, finding numeric subdirectories,
     // and sorting them.
-    $dir = new DirectoryIterator($root);
+    if (!is_dir($root) || !is_readable($root)) {
+        error_log("Resource root directory is not readable: $root");
+        return array();
+    }
+    try {
+        $dir = new DirectoryIterator($root);
+    } catch (UnexpectedValueException $e) {
+        error_log("Failed to open resource directory $root: " . $e->getMessage());
+        return array();
+    }
     $id_list = array();
     foreach ($dir as $fileinfo) {
+        if ($fileinfo->isDot() || !$fileinfo->isDir()) {
+            continue;
+        }
         $filename = $fileinfo->getFilename();
-        if ($filename === strval(intval($filename))) { // filename is an integer
-            array_push($id_list, intval($filename)); // push onto array as integer.
+        if (is_valid_resource_id($filename)) {
+            $id_list[] = intval($filename);
         }
     }
-    sort($id_list, SORT_NUMERIC); // sort $id_list by numeric value.
-    for ($n = 0; $n < count($id_list); $n++) { // convert back into strings.
-        $id_list[$n] = strval($id_list[$n]);
-    }
-    return $id_list;
+    sort($id_list, SORT_NUMERIC);
+    return array_map('strval', $id_list);
 }

@@ -48,7 +48,7 @@ if ($ok && $resource instanceof Resource) {
             $escaped_file = h($file);
             $escaped_size = h($size);
             $escaped_comment = h($comment);
-            $mirror_urls = get_resource_mirror_urls($id, $file);
+            $mirror_urls = get_resource_mirror_urls($resource->id, $file);
             $file_url = $mirror_urls['primary'];
             print "<a href=\"" . h($file_url) . "\"> $escaped_file </a> [$escaped_size] &nbsp; ($escaped_comment) &nbsp;  Mirrors: \n";
             foreach (array(
