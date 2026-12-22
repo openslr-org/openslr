@@ -1,15 +1,24 @@
 # Records clumsy's health to /var/log/openslr-monitor/status.csv, see
 # scripts/openslr-monitor.sh. Installed as /etc/systemd/system/openslr-monitor.service
-# (symlink; the name has to match).
+# (symlink; the name has to match). The user comes from openslr-monitor.sysusers.
+#
+# Not DynamicUser=: that keeps its log directory under /var/log/private (0700
+# root), and the CSV is meant to be readable without sudo.
 [Unit]
 Description=Record OpenSLR server health
 
 [Service]
 Type=oneshot
 ExecStart=/var/www/openslr/scripts/openslr-monitor.sh
-DynamicUser=yes
-# read the Apache access logs
+User=openslr-monitor
+Group=openslr-monitor
+# read the Apache logs
 SupplementaryGroups=adm
 StateDirectory=openslr-monitor
 LogsDirectory=openslr-monitor
 LogsDirectoryMode=0755
+UMask=0022
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
