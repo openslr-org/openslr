@@ -33,6 +33,7 @@ declare -A LINKS=(
     [/etc/sysctl.d/90-openslr.conf]=clumsy-sysctl.conf
     [/etc/systemd/system/openslr-monitor.service]=openslr-monitor.service
     [/etc/systemd/system/openslr-monitor.timer]=openslr-monitor.timer
+    [/etc/sysusers.d/openslr-monitor.conf]=openslr-monitor.sysusers
 )
 SYSCTL_KEYS=(vm.swappiness vm.vfs_cache_pressure)
 
@@ -133,6 +134,7 @@ log "install download limits, php-fpm pool and sysctl settings"
 for target in "${!LINKS[@]}"; do
     src="$SITE_ROOT/config/${LINKS[$target]}"
     [ -f "$src" ] || fail "missing $src"
+    mkdir -p "$(dirname "$target")"   # e.g. /etc/sysusers.d does not exist by default
     ln -sfn "$src" "$target"
 done
 a2enmod -q qos >/dev/null || fail "a2enmod qos failed"
@@ -145,6 +147,7 @@ apache2ctl configtest || fail "configtest failed"
 systemctl reload apache2 || fail "reload failed"
 systemctl reload "php$PHP_VER-fpm" || fail "php-fpm reload failed"
 log "enable monitoring (/var/log/openslr-monitor/status.csv)"
+systemd-sysusers /etc/sysusers.d/openslr-monitor.conf || fail "creating user openslr-monitor failed"
 systemctl daemon-reload
 systemctl enable -q --now openslr-monitor.timer || fail "enabling openslr-monitor.timer failed"
 sleep 2
@@ -174,10 +177,11 @@ check https://openslr.trmal.net/config/trmal-mirror.conf 403
 curl -skI -m 20 --resolve openslr.org:443:127.0.0.1 https://openslr.org/ \
     | grep -qi '^Strict-Transport-Security' || { echo "  FAIL HSTS header missing"; ok=no; }
 apache2ctl -M 2>/dev/null | grep -q qos_module || { echo "  FAIL mod_qos not loaded"; ok=no; }
-if systemctl start openslr-monitor.service && [ -s /var/log/openslr-monitor/status.csv ]; then
+if systemctl start openslr-monitor.service \
+        && runuser -u nobody -- test -s /var/log/openslr-monitor/status.csv; then
     echo "  ok   monitor: $(tail -n 1 /var/log/openslr-monitor/status.csv)"
 else
-    echo "  FAIL monitor did not write /var/log/openslr-monitor/status.csv"; ok=no
+    echo "  FAIL monitor did not write a world-readable /var/log/openslr-monitor/status.csv"; ok=no
 fi
 [ "$ok" = yes ] || fail "smoke test failed"
 
