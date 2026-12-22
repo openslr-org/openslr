@@ -14,7 +14,7 @@
 #   mem_full        same for memory reclaim
 #   downloads       OpenSLR /resources/ requests in progress (limit QS_CondLocRequestLimitMatch)
 #   busy            all busy Apache workers (all sites)
-#   mbit_s          outgoing traffic
+#   mbit_s          outgoing traffic of all network interfaces except lo (all sites)
 #   dl_done         OpenSLR downloads that finished (200/206)
 #   dl_503          OpenSLR downloads refused by the download limit
 #   ip_refused      connections refused by the per-IP limit (QS_SrvMaxConnPerIP, all sites)
@@ -55,15 +55,19 @@ read -r downloads busy < <(curl -s -m 10 "$STATUS_URL" | awk 'BEGIN { RS = "<tr>
     /<b>W<\/b>/ { busy++; if (/(GET|HEAD) \/resources\// && /openslr/) dl++ }
     END { print dl + 0, busy + 0 }')
 
-kbytes=$(curl -s -m 10 "$STATUS_URL?auto" | awk -F': ' '/^Total kBytes/ { print $2 }')
+# Interface counters rather than Apache's "Total kBytes", which only grows when
+# a request finishes and so lumps a long download into a single minute.
+tx=$(for n in /sys/class/net/*; do [ "${n##*/}" = lo ] || cat "$n/statistics/tx_bytes"; done |
+    awk '{ s += $1 } END { printf "%d", s }')
 mbit=NA
-if [ -n "$kbytes" ] && [ -f "$STATE/kbytes" ]; then
-    read -r prev_kb prev_t < "$STATE/kbytes"
-    if [ "$kbytes" -ge "$prev_kb" ] && [ "$now" -gt "$prev_t" ]; then
-        mbit=$(( (kbytes - prev_kb) * 1024 * 8 / (now - prev_t) / 1000000 ))
+if [ -f "$STATE/tx_bytes" ]; then
+    read -r prev_tx prev_t < "$STATE/tx_bytes"
+    if [ "$tx" -ge "$prev_tx" ] && [ "$now" -gt "$prev_t" ]; then   # not after a reboot
+        mbit=$(( (tx - prev_tx) * 8 / (now - prev_t) / 1000000 ))
     fi
 fi
-[ -n "$kbytes" ] && echo "$kbytes $now" > "$STATE/kbytes"
+echo "$tx $now" > "$STATE/tx_bytes"
+rm -f "$STATE/kbytes"   # left over from the previous version
 
 read -r dl_done dl_503 < <(for log in "${ACCESS_LOGS[@]}"; do new_lines "$log"; done |
     awk '$7 ~ /^\/resources\// { if ($9 == 200 || $9 == 206) ok++; else if ($9 == 503) no++ }
