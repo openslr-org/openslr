@@ -24,6 +24,10 @@ Which file is used where:
                                 max parallel downloads, connections per IP)
     clumsy-php-fpm.conf      -> /etc/php/8.4/fpm/pool.d/zz-openslr.conf
     clumsy-sysctl.conf       -> /etc/sysctl.d/90-openslr.conf
+    openslr-monitor.service, openslr-monitor.timer -> /etc/systemd/system/
+                                (scripts/openslr-monitor.sh writes one line per
+                                minute to /var/log/openslr-monitor/status.csv
+                                for 31 days, to decide whether the limits fit)
     Deploy with: scp scripts/deploy-clumsy.sh clumsy:/tmp/ &&
                  ssh -t clumsy 'sudo bash /tmp/deploy-clumsy.sh'
   ELRA mirror (openslr.elda.org): elra-mirror.conf (elra-htaccess.conf if only

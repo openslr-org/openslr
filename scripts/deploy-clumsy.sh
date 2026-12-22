@@ -31,6 +31,8 @@ declare -A LINKS=(
     [$APACHE/conf-available/openslr-limits.conf]=clumsy-limits.conf
     [/etc/php/$PHP_VER/fpm/pool.d/zz-openslr.conf]=clumsy-php-fpm.conf
     [/etc/sysctl.d/90-openslr.conf]=clumsy-sysctl.conf
+    [/etc/systemd/system/openslr-monitor.service]=openslr-monitor.service
+    [/etc/systemd/system/openslr-monitor.timer]=openslr-monitor.timer
 )
 SYSCTL_KEYS=(vm.swappiness vm.vfs_cache_pressure)
 
@@ -46,11 +48,13 @@ rollback() {
     [ "$HEADERS_WAS_ENABLED" = yes ] || a2dismod -q headers >/dev/null
     [ "$LIMITS_WAS_ENABLED" = yes ] || a2disconf -q openslr-limits >/dev/null 2>&1
     [ "$QOS_WAS_ENABLED" = yes ] || a2dismod -q qos >/dev/null 2>&1
+    [ "$MONITOR_WAS_ENABLED" = yes ] || systemctl disable -q --now openslr-monitor.timer >/dev/null 2>&1
     for target in "${!LINKS[@]}"; do
         rm -f "$target"
         saved="$BACKUP_DIR/links/$(basename "$target")"
         [ -e "$saved" ] || [ -L "$saved" ] && cp -a "$saved" "$target"
     done
+    systemctl daemon-reload
     while IFS= read -r setting; do sysctl -q -w "$setting"; done < "$BACKUP_DIR/sysctl"
     systemctl reload "php$PHP_VER-fpm"
     git -C "$SITE_ROOT" reset -q --hard "$OLD_HEAD"
@@ -82,6 +86,8 @@ QOS_WAS_ENABLED=no
 [ -e "$APACHE/mods-enabled/qos.load" ] && QOS_WAS_ENABLED=yes
 LIMITS_WAS_ENABLED=no
 [ -e "$APACHE/conf-enabled/openslr-limits.conf" ] && LIMITS_WAS_ENABLED=yes
+MONITOR_WAS_ENABLED=no
+systemctl is-enabled -q openslr-monitor.timer 2>/dev/null && MONITOR_WAS_ENABLED=yes
 mkdir -p "$BACKUP_DIR/links"
 for target in "${!LINKS[@]}"; do
     [ -e "$target" ] || [ -L "$target" ] && cp -a "$target" "$BACKUP_DIR/links/"
@@ -138,6 +144,9 @@ log "configtest"
 apache2ctl configtest || fail "configtest failed"
 systemctl reload apache2 || fail "reload failed"
 systemctl reload "php$PHP_VER-fpm" || fail "php-fpm reload failed"
+log "enable monitoring (/var/log/openslr-monitor/status.csv)"
+systemctl daemon-reload
+systemctl enable -q --now openslr-monitor.timer || fail "enabling openslr-monitor.timer failed"
 sleep 2
 
 log "smoke test"
@@ -165,6 +174,11 @@ check https://openslr.trmal.net/config/trmal-mirror.conf 403
 curl -skI -m 20 --resolve openslr.org:443:127.0.0.1 https://openslr.org/ \
     | grep -qi '^Strict-Transport-Security' || { echo "  FAIL HSTS header missing"; ok=no; }
 apache2ctl -M 2>/dev/null | grep -q qos_module || { echo "  FAIL mod_qos not loaded"; ok=no; }
+if systemctl start openslr-monitor.service && [ -s /var/log/openslr-monitor/status.csv ]; then
+    echo "  ok   monitor: $(tail -n 1 /var/log/openslr-monitor/status.csv)"
+else
+    echo "  FAIL monitor did not write /var/log/openslr-monitor/status.csv"; ok=no
+fi
 [ "$ok" = yes ] || fail "smoke test failed"
 
 log "done (backup in $BACKUP_DIR)"
