@@ -29,6 +29,9 @@ OUT=${OUT:-/var/log/openslr-monitor/status.csv}
 STATE=${STATE:-/var/lib/openslr-monitor}
 LOG_DIR=${LOG_DIR:-/var/log/apache2}
 ACCESS_LOGS=(openslr.org.access.log openslr.trmal.access.log)
+# Per-IP refusals happen before the host name is known, so for all sites they
+# are logged by the first vhost of the port: 000-default (80), 001-openslr.trmal.net (443).
+REFUSAL_LOGS=(error.log openslr.trmal.error.log)
 QOS_URL=http://127.0.0.1/qos-status?auto
 DAYS=${DAYS:-31}
 
@@ -78,9 +81,11 @@ read -r dl_done dl_503 < <(for log in "${ACCESS_LOGS[@]}"; do new_lines "$log"; 
     awk '$7 ~ /^\/resources\// { if ($9 == 200 || $9 == 206) ok++; else if ($9 == 503) no++ }
          END { print ok + 0, no + 0 }')
 
-# mod_qos(031): access denied, QS_SrvMaxConnPerIP rule: max=10, concurrent connections=11, c=1.2.3.4
-read -r ip_refused ip_refused_ips < <(new_lines error.log |
-    awk '/mod_qos\(031\)/ { n++; ip = $NF; sub(/^c=/, "", ip); ips[ip] = 1 }
+# mod_qos(031): access denied, QS_SrvMaxConnPerIP rule: max=4, concurrent connections=5, c=1.2.3.4
+# After 20 refusals of an IP only every 20th is logged: "..., message repeated 20 times, c=1.2.3.4"
+read -r ip_refused ip_refused_ips < <(for log in "${REFUSAL_LOGS[@]}"; do new_lines "$log"; done |
+    awk '/mod_qos\(031\)/ { n += match($0, /repeated [0-9]+/) ? substr($0, RSTART + 9, RLENGTH - 9) : 1
+                            ip = $NF; sub(/^c=/, "", ip); ips[ip] = 1 }
          END { print n + 0, length(ips) }')
 
 web=$(curl -sk -o /dev/null -m 20 -w '%{http_code} %{time_total}' \
