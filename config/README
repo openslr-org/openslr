@@ -21,7 +21,8 @@ Which file is used where:
     trmal-mirror.conf        -> sites-available/001-openslr.trmal.net.conf
     clumsy-openslr.org.conf  -> sites-available/002-openslr.org.conf
     clumsy-limits.conf       -> conf-available/openslr-limits.conf (mod_qos:
-                                max parallel downloads, connections per IP)
+                                max parallel downloads, connections per IP;
+                                HTTP/2 with at most 4 streams per connection)
     clumsy-php-fpm.conf      -> /etc/php/8.4/fpm/pool.d/zz-openslr.conf
     clumsy-sysctl.conf       -> /etc/sysctl.d/90-openslr.conf
     openslr-monitor.service, openslr-monitor.timer -> /etc/systemd/system/

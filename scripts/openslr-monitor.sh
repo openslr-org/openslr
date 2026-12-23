@@ -12,8 +12,10 @@
 #   load1           1-minute load average
 #   io_full         % of the last 60 s in which all tasks were stalled on I/O
 #   mem_full        same for memory reclaim
-#   downloads       OpenSLR /resources/ requests in progress (limit QS_CondLocRequestLimitMatch)
-#   busy            all busy Apache workers (all sites)
+#   downloads       OpenSLR /resources/ requests in progress, HTTP/2 streams included
+#                   (mod_qos's counter for QS_CondLocRequestLimitMatch)
+#   busy            open connections, all sites (mod_qos's QS_AllConn, which switches
+#                   QS_SrvMaxConnPerIP on)
 #   mbit_s          outgoing traffic of all network interfaces except lo (all sites)
 #   dl_done         OpenSLR downloads that finished (200/206)
 #   dl_503          OpenSLR downloads refused by the download limit
@@ -27,7 +29,7 @@ OUT=${OUT:-/var/log/openslr-monitor/status.csv}
 STATE=${STATE:-/var/lib/openslr-monitor}
 LOG_DIR=${LOG_DIR:-/var/log/apache2}
 ACCESS_LOGS=(openslr.org.access.log openslr.trmal.access.log)
-STATUS_URL=http://127.0.0.1/server-status
+QOS_URL=http://127.0.0.1/qos-status?auto
 DAYS=${DAYS:-31}
 
 now=$(date +%s)
@@ -50,14 +52,17 @@ new_lines() {  # <log file>: print what was appended since the previous call
 
 load1=$(cut -d' ' -f1 /proc/loadavg)
 
-# Busy worker rows of the status table; downloads are GET/HEAD /resources/ on an openslr vhost.
-read -r downloads busy < <(curl -s -m 10 "$STATUS_URL" | awk 'BEGIN { RS = "<tr>" }
-    /<b>W<\/b>/ { busy++; if (/(GET|HEAD) \/resources\// && /openslr/) dl++ }
+# mod_qos's own counters: server-status does not list HTTP/2 streams as busy workers.
+# b;<server>;<port>;QS_CondLocRequestLimitMatch;100[^/resources/]: 42
+# b;<server>;<port>;QS_AllConn: 57
+read -r downloads busy < <(curl -s -m 10 "$QOS_URL" | awk -F': ' '
+    /;QS_CondLocRequestLimitMatch;.*resources/ && $2 + 0 > dl { dl = $2 + 0 }
+    /;QS_AllConn:/ && $2 + 0 > busy { busy = $2 + 0 }
     END { print dl + 0, busy + 0 }')
 
 # Interface counters rather than Apache's "Total kBytes", which only grows when
 # a request finishes and so lumps a long download into a single minute.
-tx=$(for n in /sys/class/net/*; do [ "${n##*/}" = lo ] || cat "$n/statistics/tx_bytes"; done |
+tx=$(for n in /sys/class/net/*/statistics/tx_bytes; do [[ $n == */lo/* ]] || cat "$n"; done |
     awk '{ s += $1 } END { printf "%d", s }')
 mbit=NA
 if [ -f "$STATE/tx_bytes" ]; then

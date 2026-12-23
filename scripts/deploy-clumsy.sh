@@ -1,6 +1,6 @@
 #!/bin/bash
 # Update the OpenSLR checkout on clumsy and (re)install its Apache vhosts,
-# download limits (mod_qos), php-fpm pool overrides and sysctl settings.
+# download limits (mod_qos, HTTP/2), php-fpm pool overrides and sysctl settings.
 # Run as root on clumsy, e.g. from a workstation:
 #
 #     scp scripts/deploy-clumsy.sh clumsy:/tmp/ && ssh -t clumsy 'sudo bash /tmp/deploy-clumsy.sh'
@@ -49,6 +49,7 @@ rollback() {
     [ "$HEADERS_WAS_ENABLED" = yes ] || a2dismod -q headers >/dev/null
     [ "$LIMITS_WAS_ENABLED" = yes ] || a2disconf -q openslr-limits >/dev/null 2>&1
     [ "$QOS_WAS_ENABLED" = yes ] || a2dismod -q qos >/dev/null 2>&1
+    [ "$HTTP2_WAS_ENABLED" = yes ] || a2dismod -q http2 >/dev/null 2>&1
     [ "$MONITOR_WAS_ENABLED" = yes ] || systemctl disable -q --now openslr-monitor.timer >/dev/null 2>&1
     for target in "${!LINKS[@]}"; do
         rm -f "$target"
@@ -85,6 +86,8 @@ HEADERS_WAS_ENABLED=no
 [ -e "$APACHE/mods-enabled/headers.load" ] && HEADERS_WAS_ENABLED=yes
 QOS_WAS_ENABLED=no
 [ -e "$APACHE/mods-enabled/qos.load" ] && QOS_WAS_ENABLED=yes
+HTTP2_WAS_ENABLED=no
+[ -e "$APACHE/mods-enabled/http2.load" ] && HTTP2_WAS_ENABLED=yes
 LIMITS_WAS_ENABLED=no
 [ -e "$APACHE/conf-enabled/openslr-limits.conf" ] && LIMITS_WAS_ENABLED=yes
 MONITOR_WAS_ENABLED=no
@@ -138,6 +141,7 @@ for target in "${!LINKS[@]}"; do
     ln -sfn "$src" "$target"
 done
 a2enmod -q qos >/dev/null || fail "a2enmod qos failed"
+a2enmod -q http2 >/dev/null || fail "a2enmod http2 failed"
 a2enconf -q openslr-limits >/dev/null || fail "a2enconf openslr-limits failed"
 "php-fpm$PHP_VER" -t >/dev/null 2>&1 || fail "php-fpm config test failed"
 sysctl -q -p /etc/sysctl.d/90-openslr.conf || fail "sysctl failed"
@@ -177,6 +181,8 @@ check https://openslr.trmal.net/config/trmal-mirror.conf 403
 curl -skI -m 20 --resolve openslr.org:443:127.0.0.1 https://openslr.org/ \
     | grep -qi '^Strict-Transport-Security' || { echo "  FAIL HSTS header missing"; ok=no; }
 apache2ctl -M 2>/dev/null | grep -q qos_module || { echo "  FAIL mod_qos not loaded"; ok=no; }
+h2=$(curl -sk -o /dev/null -m 20 --http2 -w '%{http_version}' --resolve openslr.org:443:127.0.0.1 https://openslr.org/)
+[ "$h2" = 2 ] || { echo "  FAIL HTTP/2 not negotiated (got HTTP/$h2)"; ok=no; }
 if systemctl start openslr-monitor.service \
         && runuser -u nobody -- test -s /var/log/openslr-monitor/status.csv; then
     echo "  ok   monitor: $(tail -n 1 /var/log/openslr-monitor/status.csv)"
