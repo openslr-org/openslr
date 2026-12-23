@@ -1,6 +1,7 @@
 #!/bin/bash
 # Update the OpenSLR checkout on clumsy and (re)install its Apache vhosts,
-# download limits (mod_qos, HTTP/2), php-fpm pool overrides and sysctl settings.
+# download limits (mod_qos, HTTP/2), php-fpm pool overrides, sysctl settings and
+# automatic security updates of the web stack.
 # Run as root on clumsy, e.g. from a workstation:
 #
 #     scp scripts/deploy-clumsy.sh clumsy:/tmp/ && ssh -t clumsy 'sudo bash /tmp/deploy-clumsy.sh'
@@ -34,6 +35,9 @@ declare -A LINKS=(
     [/etc/systemd/system/openslr-monitor.service]=openslr-monitor.service
     [/etc/systemd/system/openslr-monitor.timer]=openslr-monitor.timer
     [/etc/sysusers.d/openslr-monitor.conf]=openslr-monitor.sysusers
+    [/etc/apt/apt.conf.d/52openslr-web-updates]=clumsy-web-updates.apt.conf
+    [/etc/systemd/system/apt-daily-upgrade.timer.d/openslr-timer.conf]=clumsy-web-updates.timer.conf
+    [/etc/systemd/system/apt-daily-upgrade.service.d/openslr-service.conf]=clumsy-web-updates.service.conf
 )
 SYSCTL_KEYS=(vm.swappiness vm.vfs_cache_pressure vm.min_free_kbytes vm.watermark_scale_factor)
 
@@ -57,6 +61,7 @@ rollback() {
         [ -e "$saved" ] || [ -L "$saved" ] && cp -a "$saved" "$target"
     done
     systemctl daemon-reload
+    systemctl restart apt-daily-upgrade.timer
     while IFS= read -r setting; do sysctl -q -w "$setting"; done < "$BACKUP_DIR/sysctl"
     systemctl reload "php$PHP_VER-fpm"
     git -C "$SITE_ROOT" reset -q --hard "$OLD_HEAD"
@@ -108,6 +113,13 @@ if ! dpkg -s libapache2-mod-qos >/dev/null 2>&1; then
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q libapache2-mod-qos >/dev/null \
         || fail "installing libapache2-mod-qos failed"
 fi
+# Installed switched off; config/clumsy-web-updates.apt.conf turns it on.
+if ! dpkg -s unattended-upgrades >/dev/null 2>&1; then
+    log "install unattended-upgrades"
+    echo "unattended-upgrades unattended-upgrades/enable_auto_updates boolean false" | debconf-set-selections
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -q unattended-upgrades >/dev/null \
+        || fail "installing unattended-upgrades failed"
+fi
 
 log "update checkout to $REF"
 # trmal-mirror.conf used to exist only as an untracked file on this server;
@@ -154,6 +166,7 @@ log "enable monitoring (/var/log/openslr-monitor/status.csv)"
 systemd-sysusers /etc/sysusers.d/openslr-monitor.conf || fail "creating user openslr-monitor failed"
 systemctl daemon-reload
 systemctl enable -q --now openslr-monitor.timer || fail "enabling openslr-monitor.timer failed"
+systemctl restart apt-daily-upgrade.timer || fail "restarting apt-daily-upgrade.timer failed"
 sleep 2
 
 log "smoke test"
@@ -188,6 +201,14 @@ if systemctl start openslr-monitor.service \
     echo "  ok   monitor: $(tail -n 1 /var/log/openslr-monitor/status.csv)"
 else
     echo "  FAIL monitor did not write a world-readable /var/log/openslr-monitor/status.csv"; ok=no
+fi
+# Must never fall back to updating the whole system.
+updates=$(apt-config dump | grep -E '^Unattended-Upgrade::(Origins-Pattern|Allowed-Origins|Package-Whitelist-Strict)')
+if grep -q 'Package-Whitelist-Strict "true"' <<< "$updates" \
+        && [ "$(grep -c '::Origins-Pattern:: \|::Allowed-Origins:: ' <<< "$updates")" = 1 ]; then
+    echo "  ok   automatic updates limited to the web stack"
+else
+    echo "  FAIL automatic updates not limited to the web stack:"; echo "$updates"; ok=no
 fi
 [ "$ok" = yes ] || fail "smoke test failed"
 
