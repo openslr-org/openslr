@@ -35,7 +35,7 @@ declare -A LINKS=(
     [/etc/systemd/system/openslr-monitor.timer]=openslr-monitor.timer
     [/etc/sysusers.d/openslr-monitor.conf]=openslr-monitor.sysusers
 )
-SYSCTL_KEYS=(vm.swappiness vm.vfs_cache_pressure)
+SYSCTL_KEYS=(vm.swappiness vm.vfs_cache_pressure vm.min_free_kbytes vm.watermark_scale_factor)
 
 log() { echo "== $*"; }
 
