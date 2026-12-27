@@ -1,0 +1,27 @@
+# Records kernel memory state around memory stalls on clumsy, see
+# scripts/openslr-stall-capture.py. Temporary: stops by itself after 14 days.
+# Installed as /etc/systemd/system/openslr-stall-capture.service (symlink).
+[Unit]
+Description=Capture kernel state during memory stalls
+
+[Service]
+ExecStart=/var/www/openslr/scripts/openslr-stall-capture.py
+Restart=on-failure
+RestartSec=60
+LogsDirectory=openslr-stall-capture
+LogsDirectoryMode=0755
+UMask=0022
+Nice=-5
+LimitMEMLOCK=infinity
+MemoryMin=64M
+MemoryMax=256M
+# Root only to read kernel stacks of other users' tasks.
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_PTRACE CAP_DAC_READ_SEARCH CAP_IPC_LOCK
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+
+[Install]
+WantedBy=multi-user.target

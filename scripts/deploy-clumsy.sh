@@ -34,6 +34,7 @@ declare -A LINKS=(
     [/etc/systemd/system/openslr-monitor.service]=openslr-monitor.service
     [/etc/systemd/system/openslr-monitor.timer]=openslr-monitor.timer
     [/etc/sysusers.d/openslr-monitor.conf]=openslr-monitor.sysusers
+    [/etc/systemd/system/openslr-stall-capture.service]=openslr-stall-capture.service
 )
 SYSCTL_KEYS=(vm.swappiness vm.vfs_cache_pressure vm.min_free_kbytes vm.watermark_scale_factor)
 
@@ -51,6 +52,7 @@ rollback() {
     [ "$QOS_WAS_ENABLED" = yes ] || a2dismod -q qos >/dev/null 2>&1
     [ "$HTTP2_WAS_ENABLED" = yes ] || a2dismod -q http2 >/dev/null 2>&1
     [ "$MONITOR_WAS_ENABLED" = yes ] || systemctl disable -q --now openslr-monitor.timer >/dev/null 2>&1
+    [ "$CAPTURE_WAS_ENABLED" = yes ] || systemctl disable -q --now openslr-stall-capture.service >/dev/null 2>&1
     for target in "${!LINKS[@]}"; do
         rm -f "$target"
         saved="$BACKUP_DIR/links/$(basename "$target")"
@@ -92,6 +94,8 @@ LIMITS_WAS_ENABLED=no
 [ -e "$APACHE/conf-enabled/openslr-limits.conf" ] && LIMITS_WAS_ENABLED=yes
 MONITOR_WAS_ENABLED=no
 systemctl is-enabled -q openslr-monitor.timer 2>/dev/null && MONITOR_WAS_ENABLED=yes
+CAPTURE_WAS_ENABLED=no
+systemctl is-enabled -q openslr-stall-capture.service 2>/dev/null && CAPTURE_WAS_ENABLED=yes
 mkdir -p "$BACKUP_DIR/links"
 for target in "${!LINKS[@]}"; do
     [ -e "$target" ] || [ -L "$target" ] && cp -a "$target" "$BACKUP_DIR/links/"
@@ -154,6 +158,8 @@ log "enable monitoring (/var/log/openslr-monitor/status.csv)"
 systemd-sysusers /etc/sysusers.d/openslr-monitor.conf || fail "creating user openslr-monitor failed"
 systemctl daemon-reload
 systemctl enable -q --now openslr-monitor.timer || fail "enabling openslr-monitor.timer failed"
+systemctl enable -q openslr-stall-capture.service && systemctl restart openslr-stall-capture.service \
+    || fail "starting openslr-stall-capture.service failed"
 sleep 2
 
 log "smoke test"
@@ -189,6 +195,9 @@ if systemctl start openslr-monitor.service \
 else
     echo "  FAIL monitor did not write a world-readable /var/log/openslr-monitor/status.csv"; ok=no
 fi
+# Not is-active: it exits successfully once it has recorded enough.
+[ "$(systemctl show -p Result --value openslr-stall-capture.service)" = success ] \
+    || { echo "  FAIL openslr-stall-capture.service failed"; ok=no; }
 [ "$ok" = yes ] || fail "smoke test failed"
 
 log "done (backup in $BACKUP_DIR)"
