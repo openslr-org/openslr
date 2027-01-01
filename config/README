@@ -31,7 +31,8 @@ Which file is used where:
                                 for 31 days, to decide whether the limits fit)
     openslr-stall-capture.service -> /etc/systemd/system/ (temporary: records
                                 kernel state around memory stalls to
-                                /var/log/openslr-stall-capture/ for 14 days)
+                                /var/log/openslr-stall-capture/swappiness-0/
+                                for 14 days)
     Deploy with: scp scripts/deploy-clumsy.sh clumsy:/tmp/ &&
                  ssh -t clumsy 'sudo bash /tmp/deploy-clumsy.sh'
   ELRA mirror (openslr.elda.org): elra-mirror.conf (elra-htaccess.conf if only

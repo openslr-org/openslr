@@ -5,10 +5,13 @@
 Description=Capture kernel state during memory stalls
 
 [Service]
+# Second round, to check that vm.swappiness=0 ended the stalls. A new directory
+# restarts the limits on captures and days; 60 % skips short blips.
+Environment=OUT_DIR=/var/log/openslr-stall-capture/swappiness-0 THRESHOLD=60
 ExecStart=/var/www/openslr/scripts/openslr-stall-capture.py
 Restart=on-failure
 RestartSec=60
-LogsDirectory=openslr-stall-capture
+LogsDirectory=openslr-stall-capture openslr-stall-capture/swappiness-0
 LogsDirectoryMode=0755
 UMask=0022
 Nice=-5
